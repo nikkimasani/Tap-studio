@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tap Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f6f1e7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tap Studio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="claude:search" content="Tap Studio is a mobile-first manager for NFC cards and stickers. You add as many tags as you like, get automation ideas for each spot (car, door, desk, nightstand), and get a short link to write onto each tag. Tapping a tag runs its action: open a link, run an iOS Shortcut, show a checklist, start a timer or log an event. Warm paper-and-ink look with a green accent.">
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--ink:#1e1b16;--mute:#7a7364;--line:#e3dbc8;--acc:#1f7a4d;--acc2:#e8f3ec;--warn:#b4531a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#15130f;--card:#1e1b16;--ink:#f3eee2;--mute:#a69f8e;--line:#332e25;--acc:#4fc18a;--acc2:#1b2d24;--warn:#e8925a}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 calc(76px + env(safe-area-inset-bottom))}
+h1{font:700 26px/1.1 Georgia,"Times New Roman",serif;margin:0}
+h2{font:700 18px/1.2 Georgia,serif;margin:0 0 8px}
+.wrap{max-width:560px;margin:0 auto;padding:18px 16px}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.row{display:flex;gap:10px;align-items:center}
+.grow{flex:1;min-width:0}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:var(--acc2);color:var(--acc);font-weight:600}
+.mute{color:var(--mute);font-size:13px}
+button{font:inherit;border:0;border-radius:12px;padding:11px 15px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--warn);border:1px solid var(--line)}
+button.sm{padding:6px 11px;font-size:14px;border-radius:10px}
+button.big{width:100%;padding:16px;font-size:18px}
+input,select,textarea{font:inherit;width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:90px}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;background:transparent;color:var(--mute);border-radius:10px;padding:8px 4px;font-size:13px}
+nav button.on{color:var(--acc);background:var(--acc2)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}
+.urlbox{font:13px ui-monospace,Menlo,monospace;background:var(--card);border:1px dashed var(--acc);border-radius:10px;padding:10px;word-break:break-all}
+.emoji{font-size:26px;width:40px;text-align:center}
+.chk{display:flex;gap:12px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);font-size:18px}
+.chk input{width:24px;height:24px;accent-color:var(--acc)}
+.timer{font:700 64px/1 ui-monospace,Menlo,monospace;text-align:center;margin:22px 0}
+.center{text-align:center}
+ol{padding-left:20px;margin:6px 0}
+li{margin:4px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav"></nav>
+<div id="sheet"></div>
+<script>
+(function(){
+"use strict";
+/* ---------- storage ---------- */
+var mem={};
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return mem[k]||null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=v}}
+var S={tags:[],logs:[],base:""};
+function load(){
+  try{var d=JSON.parse(lsGet("tapstudio.v1")||"{}");S.tags=d.tags||[];S.logs=d.logs||[];S.base=d.base||"";}catch(e){}
+}
+function save(){lsSet("tapstudio.v1",JSON.stringify({tags:S.tags,logs:S.logs.slice(0,300),base:S.base}))}
+load();
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function $(s){return document.querySelector(s)}
+function newId(){var id;do{id=Math.random().toString(36).slice(2,7)}while(S.tags.some(function(t){return t.id===id}));return id}
+function baseUrl(){return (S.base||location.href.split("#")[0]).replace(/\/index\.html$/,"/")}
+function b64e(str){var b=new TextEncoder().encode(str),s="";b.forEach(function(c){s+=String.fromCharCode(c)});return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function b64d(x){x=x.replace(/-/g,"+").replace(/_/g,"/");while(x.length%4)x+="=";var s=atob(x),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return new TextDecoder().decode(b)}
+function packAction(t){var a=t.action,n=t.name,r;
+  if(a.type==="link")r=[n,"l",a.url||""];else if(a.type==="shortcut")r=[n,"s",a.name||""];
+  else if(a.type==="timer")r=[n,"t",a.minutes||10,a.label||""];else if(a.type==="log")r=[n,"g",a.label||""];
+  else r=[n,"c"].concat(a.items||[]);return b64e(JSON.stringify(r))}
+function unpackAction(x){try{var r=JSON.parse(b64d(x)),n=r[0],y=r[1],a;
+  if(y==="l")a={type:"link",url:r[2]};else if(y==="s")a={type:"shortcut",name:r[2]};
+  else if(y==="t")a={type:"timer",minutes:r[2],label:r[3]};else if(y==="g")a={type:"log",label:r[2]};
+  else a={type:"checklist",items:r.slice(2)};return {name:n,spot:"",action:a}}catch(e){return null}}
+function tagUrl(t){var u=baseUrl()+"#t-"+t.id;var full=u+"."+packAction(t);return byteLen(full)<=125?full:u}
+function selfContained(t){return tagUrl(t).indexOf(".",baseUrl().length)>0}
+function byteLen(s){return new TextEncoder().encode(s).length}
+function ago(ts){var m=Math.round((Date.now()-ts)/60000);if(m<1)return"just now";if(m<60)return m+" min ago";var h=Math.round(m/60);if(h<24)return h+" hr ago";return Math.round(h/24)+" d ago"}
+function sameDay(a,b){return new Date(a).toDateString()===new Date(b).toDateString()}
+function copy(text,btn){
+  function ok(){if(btn){var o=btn.textContent;btn.textContent="Copied";setTimeout(function(){btn.textContent=o},1400)}}
+  try{navigator.clipboard.writeText(text).then(ok,fallback)}catch(e){fallback()}
+  function fallback(){var ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");ok()}catch(e){}ta.remove()}
+}
+
+/* ---------- idea library ---------- */
+var SPOTS=[
+ {k:"car",e:"🚗",n:"Car dash",ideas:[
+  {t:"Start my drive",d:"Run a Shortcut that sets Driving focus and starts maps or your briefing.",a:{type:"shortcut",name:"Drive Mode"}},
+  {t:"Morning briefing",d:"Open your news or podcast page the moment you sit down.",a:{type:"link",url:""}},
+  {t:"Log a commute",d:"One tap to record when you left.",a:{type:"log",label:"Left for work"}}]},
+ {k:"door",e:"🚪",n:"Front door",ideas:[
+  {t:"Leaving checklist",d:"Keys, wallet, badge, lunch, charger. Tick them off on the way out.",a:{type:"checklist",items:["Keys","Wallet","Badge","Lunch","Phone charger"]}},
+  {t:"Leaving home routine",d:"Run a Shortcut that turns lights off and sets Away.",a:{type:"shortcut",name:"Leaving Home"}},
+  {t:"Arrived home",d:"Log arrival and start a wind-down shortcut.",a:{type:"shortcut",name:"Home Mode"}}]},
+ {k:"bed",e:"🛏️",n:"Nightstand",ideas:[
+  {t:"Bedtime routine",d:"Do Not Disturb, alarm check and dim the lights.",a:{type:"shortcut",name:"Bedtime"}},
+  {t:"10 minute wind-down",d:"A countdown to put the phone down.",a:{type:"timer",minutes:10,label:"Wind down"}},
+  {t:"Lights out log",d:"Track when you actually go to bed.",a:{type:"log",label:"Lights out"}}]},
+ {k:"desk",e:"💻",n:"Desk",ideas:[
+  {t:"Focus block",d:"25 minute timer and a Focus mode Shortcut.",a:{type:"timer",minutes:25,label:"Focus"}},
+  {t:"Start work",d:"Silence notifications and open your task list.",a:{type:"shortcut",name:"Focus"}},
+  {t:"End of day shutdown",d:"A short checklist before you close the laptop.",a:{type:"checklist",items:["Write tomorrow's top 3","Clear inbox flags","Close tabs","Plug in laptop"]}}]},
+ {k:"gym",e:"🏋️",n:"Gym bag",ideas:[
+  {t:"Open workout log",d:"Jump straight into your fitness app.",a:{type:"link",url:""}},
+  {t:"Gym playlist",d:"Start your workout music.",a:{type:"shortcut",name:"Gym Playlist"}},
+  {t:"Count workouts",d:"Log each session and see your streak.",a:{type:"log",label:"Workout"}}]},
+ {k:"closet",e:"👗",n:"Closet",ideas:[
+  {t:"Pick tomorrow's outfit",d:"Open your outfit planner.",a:{type:"link",url:""}},
+  {t:"Outfit check",d:"Weather, shoes, bag, jewelry.",a:{type:"checklist",items:["Check weather","Shoes","Bag","Jacket"]}}]},
+ {k:"fridge",e:"🧊",n:"Fridge or pantry",ideas:[
+  {t:"Grocery list",d:"Open your shared list to add what ran out.",a:{type:"link",url:""}},
+  {t:"Log a meal",d:"Quick count of meals cooked at home.",a:{type:"log",label:"Cooked at home"}}]},
+ {k:"wallet",e:"💳",n:"Wallet card",ideas:[
+  {t:"Share my contact or portfolio",d:"Anyone who taps your card opens a page you choose.",a:{type:"link",url:""}},
+  {t:"Business card",d:"Link to your LinkedIn or site.",a:{type:"link",url:"https://"}}]},
+ {k:"shelf",e:"📚",n:"Bookshelf",ideas:[
+  {t:"Continue reading",d:"Open your reading app and start a reading timer.",a:{type:"link",url:""}},
+  {t:"20 minute read",d:"Timer for a daily reading habit.",a:{type:"timer",minutes:20,label:"Reading"}}]},
+ {k:"pet",e:"🐶",n:"Pet bowl",ideas:[
+  {t:"Fed the pet",d:"Logs the time so anyone at home can see when it was last fed.",a:{type:"log",label:"Fed the pet"}}]},
+ {k:"meds",e:"💊",n:"Vitamins or meds shelf",ideas:[
+  {t:"Took it today",d:"One tap and see if you already did.",a:{type:"log",label:"Took vitamins"}}]},
+ {k:"laundry",e:"🧺",n:"Laundry",ideas:[
+  {t:"Laundry timer",d:"45 minutes, then switch loads.",a:{type:"timer",minutes:45,label:"Laundry"}}]}
+];
+var GENERIC=[
+ {t:"Log it",d:"Count and timestamp every tap at this spot.",a:{type:"log",label:""}},
+ {t:"Quick timer",d:"Start a countdown.",a:{type:"timer",minutes:15,label:""}},
+ {t:"Checklist",d:"Things to do or check at this spot.",a:{type:"checklist",items:[]}},
+ {t:"Run a Shortcut",d:"Trigger any iOS Shortcut by name.",a:{type:"shortcut",name:""}},
+ {t:"Open a link or app page",d:"Jump to any web address.",a:{type:"link",url:""}}
+];
+var TYPES={link:"Open a link",shortcut:"Run a Shortcut",checklist:"Checklist",timer:"Timer",log:"Log a tap"};
+function actSummary(a){
+  if(a.type==="link")return a.url||"No link yet";
+  if(a.type==="shortcut")return "Shortcut: "+(a.name||"unnamed");
+  if(a.type==="checklist")return (a.items||[]).length+" item checklist";
+  if(a.type==="timer")return (a.minutes||0)+" min timer";
+  return "Log: "+(a.label||"tap");
+}
+
+/* ---------- views ---------- */
+var tab="tags",ideaSpot=null;
+function render(){
+  var h=location.hash;
+  if(/^#t-/.test(h)){nav(false);return runTag(h.slice(3))}
+  nav(true);
+  var el=$("#app");
+  if(tab==="tags")el.innerHTML=viewTags();
+  else if(tab==="ideas")el.innerHTML=viewIdeas();
+  else if(tab==="log")el.innerHTML=viewLog();
+  else el.innerHTML=viewMore();
+}
+function nav(show){
+  var n=$("#nav");n.style.display=show?"flex":"none";
+  if(!show)return;
+  var items=[["tags","Tags"],["ideas","Ideas"],["log","History"],["more","More"]];
+  n.innerHTML=items.map(function(i){return '<button data-tab="'+i[0]+'" class="'+(tab===i[0]?"on":"")+'">'+i[1]+'</button>'}).join("");
+}
+function viewTags(){
+  var h='<div class="wrap"><div class="row"><div class="grow"><h1>Tap Studio</h1><p class="sub">'+S.tags.length+' tag'+(S.tags.length===1?"":"s")+' set up. Add as many as you like.</p></div><button data-act="new">+ Add tag</button></div>';
+  if(!S.tags.length)h+='<div class="card center"><h2>No tags yet</h2><p class="mute">Start from the Ideas tab to see what each spot can do, or add a tag yourself.</p><button class="ghost" data-tab="ideas">See ideas</button></div>';
+  S.tags.forEach(function(t){
+    var sp=SPOTS.filter(function(s){return s.n===t.spot})[0];
+    h+='<div class="card row" data-act="open" data-id="'+t.id+'"><div class="emoji">'+(sp?sp.e:"🏷️")+'</div><div class="grow"><b>'+esc(t.name)+'</b><div class="mute">'+esc(t.spot||"No spot")+' · '+esc(t.kind==="card"?"card":"sticker")+'</div><div class="mute">'+esc(actSummary(t.action))+'</div></div><span class="pill">'+(t.taps||0)+' taps</span></div>';
+  });
+  return h+'</div>';
+}
+function viewIdeas(){
+  var h='<div class="wrap"><h1>Ideas</h1><p class="sub">Pick where a tag will live. Choose an idea and it sets up the tag for you.</p>';
+  if(!ideaSpot){
+    h+='<div class="card"><label style="margin-top:0">Somewhere else?</label><div class="row"><input id="customSpot" placeholder="e.g. gym locker, guest room"><button data-act="customSpot">Go</button></div></div>';
+    SPOTS.forEach(function(s){h+='<div class="card row" data-act="spot" data-k="'+s.k+'"><div class="emoji">'+s.e+'</div><div class="grow"><b>'+esc(s.n)+'</b><div class="mute">'+s.ideas.length+' ideas</div></div></div>'});
+  }else{
+    var sp=SPOTS.filter(function(s){return s.k===ideaSpot})[0];
+    var name=sp?sp.n:ideaSpot, ideas=sp?sp.ideas:GENERIC;
+    h+='<button class="ghost sm" data-act="back">Back</button><h2 style="margin-top:14px">'+(sp?sp.e+" ":"")+esc(name)+'</h2>';
+    ideas.forEach(function(i,ix){h+='<div class="card"><b>'+esc(i.t)+'</b><div class="mute" style="margin:2px 0 10px">'+esc(i.d)+'</div><button class="sm" data-act="useIdea" data-ix="'+ix+'">Use this idea</button></div>'});
+    if(sp)h+='<p class="mute">Want something different? Add a tag from the Tags tab and pick any action.</p>';
+  }
+  return h+'</div>';
+}
+function viewLog(){
+  var h='<div class="wrap"><h1>History</h1><p class="sub">Every tap, newest first.</p>';
+  if(!S.logs.length)h+='<div class="card mute">No taps yet. Try a test tap from a tag.</div>';
+  S.logs.slice(0,60).forEach(function(l){h+='<div class="card row"><div class="grow"><b>'+esc(l.n)+'</b></div><span class="mute">'+new Date(l.t).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+'</span></div>'});
+  return h+'</div>';
+}
+function viewMore(){
+  return '<div class="wrap"><h1>More</h1>'+
+  '<div class="card"><h2>Tag address</h2><p class="mute">The first part of every tag link. Once this app is hosted at its permanent address, put that address here, then rewrite your tags. Leave blank to use this page.</p><input id="baseIn" placeholder="https://your-site.com/" value="'+esc(S.base)+'"><div style="margin-top:10px"><button class="sm" data-act="saveBase">Save</button></div><p class="mute">Current: '+esc(baseUrl())+'</p></div>'+
+  '<div class="card"><h2>Backup</h2><p class="mute">Tag data lives in this browser. Copy a backup to keep it safe or move it to another device.</p><button class="sm" data-act="exp">Copy backup</button><label>Restore from backup</label><textarea id="impIn" placeholder="Paste backup text"></textarea><div style="margin-top:10px"><button class="sm ghost" data-act="imp">Restore</button></div></div>'+
+  '<div class="card"><h2>How tags work</h2><ol><li>Each tag stores a short link to this app.</li><li>Tapping it opens the page, which runs that tag\'s action.</li><li>Change an action here anytime. The tag itself never needs rewriting.</li></ol></div></div>';
+}
+
+/* ---------- sheets ---------- */
+function closeSheet(){$("#sheet").innerHTML=""}
+function openSheet(html){$("#sheet").innerHTML='<div class="sheet" data-act="sheetBg"><div>'+html+'</div></div>'}
+var editing=null;
+function editor(t){
+  editing=t;
+  var a=t.action,sp=SPOTS.map(function(s){return s.n});
+  var spotOpts=['<option value="">Choose a spot</option>'].concat(sp.map(function(n){return '<option'+(t.spot===n?" selected":"")+'>'+esc(n)+'</option>'}));
+  if(t.spot&&sp.indexOf(t.spot)<0)spotOpts.push('<option selected>'+esc(t.spot)+'</option>');
+  var h='<h2>'+(t.isNew?"New tag":"Edit tag")+'</h2>'+
+  '<label>Name</label><input id="fName" value="'+esc(t.name)+'" placeholder="e.g. Car dash">'+
+  '<label>Where it lives</label><select id="fSpot">'+spotOpts.join("")+'</select>'+
+  '<label>Type</label><select id="fKind"><option value="sticker"'+(t.kind==="sticker"?" selected":"")+'>Sticker</option><option value="card"'+(t.kind==="card"?" selected":"")+'>Card</option></select>'+
+  '<label>What happens on tap</label><select id="fType">'+Object.keys(TYPES).map(function(k){return '<option value="'+k+'"'+(a.type===k?" selected":"")+'>'+TYPES[k]+'</option>'}).join("")+'</select>'+
+  '<div id="fFields">'+fields(a)+'</div>'+
+  '<div class="row" style="margin-top:18px"><button class="ghost grow" data-act="close">Cancel</button><button class="grow" data-act="saveTag">Save</button></div>';
+  openSheet(h);
+}
+function fields(a){
+  if(a.type==="link")return '<label>Web address</label><input id="aUrl" value="'+esc(a.url||"")+'" placeholder="https://" inputmode="url">';
+  if(a.type==="shortcut")return '<label>Shortcut name (exactly as in the Shortcuts app)</label><input id="aName" value="'+esc(a.name||"")+'">';
+  if(a.type==="checklist")return '<label>Items, one per line</label><textarea id="aItems">'+esc((a.items||[]).join("\n"))+'</textarea>';
+  if(a.type==="timer")return '<label>Minutes</label><input id="aMin" type="number" min="1" value="'+(a.minutes||10)+'"><label>Label</label><input id="aLabel" value="'+esc(a.label||"")+'">';
+  return '<label>What to call this event</label><input id="aLabel" value="'+esc(a.label||"")+'" placeholder="e.g. Fed the dog">';
+}
+function readFields(type){
+  function v(id){var e=$("#"+id);return e?e.value.trim():""}
+  if(type==="link")return {type:type,url:v("aUrl")};
+  if(type==="shortcut")return {type:type,name:v("aName")};
+  if(type==="checklist")return {type:type,items:v("aItems").split("\n").map(function(s){return s.trim()}).filter(Boolean)};
+  if(type==="timer")return {type:type,minutes:Math.max(1,parseInt(v("aMin"),10)||10),label:v("aLabel")};
+  return {type:"log",label:v("aLabel")};
+}
+function detail(id){
+  var t=S.tags.filter(function(x){return x.id===id})[0];if(!t)return;
+  var url=tagUrl(t),b=byteLen(url),sc=selfContained(t);
+  var note=sc?'<p class="mute">This link carries the action itself, so it works in any browser. Edits you make here only reach it after you rewrite the tag.</p>':'<p class="mute">This action is too big to fit on the tag, so the link looks it up in the browser where you made it. On iPhone, manage this tag in Safari, not the home-screen app.</p>';
+  var warn=note+(b>130?'<p class="mute" style="color:var(--warn)">This link is '+b+' bytes. Small stickers (NTAG213) hold about 130, so use a shorter address or a bigger tag.</p>':'<p class="mute">'+b+' bytes. Fits every common tag.</p>');
+  openSheet('<h2>'+esc(t.name)+'</h2><p class="mute">'+esc(actSummary(t.action))+'</p>'+
+  '<label>Link to write on the tag</label><div class="urlbox">'+esc(url)+'</div>'+warn+
+  '<div class="row" style="margin:10px 0"><button class="grow" data-act="copyUrl" data-id="'+t.id+'">Copy link</button><button class="ghost grow" data-act="test" data-id="'+t.id+'">Test tap</button></div>'+
+  '<div class="card"><b>Write it (about 10 seconds)</b><ol><li>Install the free app <b>NFC Tools</b> from the App Store.</li><li>Open Write, then Add a record, then URL, and paste the link.</li><li>Tap Write and hold the top of your iPhone against the tag.</li><li>Stick it down, then tap it once to test.</li></ol></div>'+
+  '<div class="row"><button class="ghost grow" data-act="edit" data-id="'+t.id+'">Edit</button><button class="danger grow" data-act="del" data-id="'+t.id+'">Delete</button></div>'+
+  '<div style="margin-top:12px"><button class="ghost" style="width:100%" data-act="close">Done</button></div>');
+}
+
+/* ---------- tap runner ---------- */
+var tick=null;
+function runTag(id){
+  var packed=null;if(id.indexOf(".")>0){packed=id.slice(id.indexOf(".")+1);id=id.slice(0,id.indexOf("."))}
+  var t=S.tags.filter(function(x){return x.id===id})[0],el=$("#app");
+  if(!t&&packed){var u=unpackAction(packed);if(u){t=u;t.id=id;t.taps=0;t.virtual=1}}
+  if(!t){el.innerHTML='<div class="wrap center"><h1>Tag not found</h1><p class="mute">This tag isn\'t saved in this browser. Open Tap Studio on the device where you created it, or restore a backup.</p><button data-act="home">Open Tap Studio</button></div>';return}
+  var a=t.action,first=!t._ran;
+  if(first){if(!t.virtual){t.taps=(t.taps||0)+1;t.last=Date.now()}S.logs.unshift({id:t.id,n:t.name,t:Date.now()});save();t._ran=1}
+  var head='<div class="wrap"><div class="row"><div class="grow"><p class="mute" style="margin:0">'+esc(t.spot||"Tag")+'</p><h1>'+esc(t.name)+'</h1></div><button class="ghost sm" data-act="home">Studio</button></div>';
+  if(a.type==="link"||a.type==="shortcut"){
+    var target=a.type==="link"?(a.url||""):("shortcuts://run-shortcut?name="+encodeURIComponent(a.name||""));
+    if(a.type==="link"&&target&&!/^[a-z][a-z0-9+.-]*:/i.test(target))target="https://"+target;
+    if(!target){el.innerHTML=head+'<div class="card center"><p>This tag has no destination yet.</p><button data-act="edit" data-id="'+t.id+'">Set it up</button></div></div>';return}
+    el.innerHTML=head+'<div class="card center"><p class="mute">'+(a.type==="link"?"Opening":"Running shortcut")+'</p><p><b>'+esc(a.type==="link"?target:a.name)+'</b></p><a href="'+esc(target)+'" id="go" style="text-decoration:none"><button class="big">Go</button></a></div></div>';
+    if(first)setTimeout(function(){location.href=target},350);
+  }else if(a.type==="checklist"){
+    el.innerHTML=head+'<div class="card">'+(a.items||[]).map(function(i,n){return '<label class="chk" style="color:var(--ink);margin:0"><input type="checkbox" data-chk="'+n+'"><span>'+esc(i)+'</span></label>'}).join("")+'</div><p class="center mute" id="chkMsg"></p></div>';
+  }else if(a.type==="timer"){
+    var total=(a.minutes||10)*60,left=total;
+    el.innerHTML=head+'<div class="card center"><div class="mute">'+esc(a.label||"Timer")+'</div><div class="timer" id="tm">'+fmt(left)+'</div><button class="big" id="tmBtn">Start</button></div></div>';
+    var end=0;
+    $("#tmBtn").onclick=function(){
+      if(tick){clearInterval(tick);tick=null;left=Math.max(0,Math.round((end-Date.now())/1000));this.textContent="Resume";return}
+      end=Date.now()+left*1000;this.textContent="Pause";
+      tick=setInterval(function(){
+        left=Math.max(0,Math.round((end-Date.now())/1000));$("#tm").textContent=fmt(left);
+        if(left<=0){clearInterval(tick);tick=null;$("#tmBtn").textContent="Done";try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}}
+      },250);
+    };
+  }else{
+    var mine=S.logs.filter(function(l){return l.id===t.id});
+    var today=mine.filter(function(l){return sameDay(l.t,Date.now())}).length;
+    var prev=mine[1];
+    el.innerHTML=head+'<div class="card center"><div class="timer" style="font-size:72px">'+today+'</div><p class="mute">'+esc(a.label||t.name)+' today</p><p><b>Logged just now</b></p>'+(prev?'<p class="mute">Previous: '+ago(prev.t)+'</p>':'')+'</div></div>';
+  }
+}
+function fmt(s){var m=Math.floor(s/60),r=s%60;return (m<10?"0":"")+m+":"+(r<10?"0":"")+r}
+
+/* ---------- events ---------- */
+document.addEventListener("change",function(e){
+  var el=e.target;
+  if(el.id==="fType"&&editing){$("#fFields").innerHTML=fields({type:el.value,items:[],minutes:10})}
+  if(el.dataset&&el.dataset.chk!==undefined){
+    var boxes=document.querySelectorAll("[data-chk]"),done=[].every.call(boxes,function(b){return b.checked});
+    $("#chkMsg").textContent=done?"All done. Have a good one.":"";
+  }
+});
+document.addEventListener("click",function(e){
+  var tb=e.target.closest("[data-tab]");
+  if(tb){tab=tb.dataset.tab;ideaSpot=null;if(location.hash)history.replaceState(null,"",location.href.split("#")[0]);closeSheet();render();return}
+  var b=e.target.closest("[data-act]");if(!b)return;
+  var act=b.dataset.act,id=b.dataset.id;
+  if(act==="sheetBg"){if(e.target===b)closeSheet();return}
+  if(act==="close"){closeSheet();return}
+  if(act==="new"){editor({isNew:1,name:"",spot:"",kind:"sticker",action:{type:"link",url:""}});return}
+  if(act==="open"){detail(id);return}
+  if(act==="edit"){var t=S.tags.filter(function(x){return x.id===id})[0];if(t){if(/^#t-/.test(location.hash)){history.replaceState(null,"",location.href.split("#")[0]);tab="tags";render()}editor(JSON.parse(JSON.stringify(t)))}return}
+  if(act==="del"){if(b.dataset.sure){S.tags=S.tags.filter(function(x){return x.id!==id});save();closeSheet();render()}else{b.dataset.sure=1;b.textContent="Tap again to delete"}return}
+  if(act==="copyUrl"){var tt=S.tags.filter(function(x){return x.id===id})[0];copy(tagUrl(tt),b);return}
+  if(act==="test"){closeSheet();location.hash="t-"+id;return}
+  if(act==="home"){history.replaceState(null,"",location.href.split("#")[0]);var tg=S.tags;tg.forEach(function(x){delete x._ran});render();return}
+  if(act==="spot"){ideaSpot=b.dataset.k;render();window.scrollTo(0,0);return}
+  if(act==="back"){ideaSpot=null;render();return}
+  if(act==="customSpot"){var v=($("#customSpot").value||"").trim();if(v){ideaSpot=v;render()}return}
+  if(act==="useIdea"){
+    var sp=SPOTS.filter(function(s){return s.k===ideaSpot})[0],ix=+b.dataset.ix,idea=(sp?sp.ideas:GENERIC)[ix];
+    var nm=sp?sp.n:ideaSpot,act2=JSON.parse(JSON.stringify(idea.a));
+    if(act2.type==="log"&&!act2.label)act2.label=nm;
+    if(act2.type==="timer"&&!act2.label)act2.label=nm;
+    editor({isNew:1,name:nm+": "+idea.t,spot:sp?sp.n:nm,kind:"sticker",action:act2});return}
+  if(act==="saveTag"){
+    var type=$("#fType").value,t2=editing;
+    t2.name=$("#fName").value.trim()||"Untitled tag";t2.spot=$("#fSpot").value;t2.kind=$("#fKind").value;t2.action=readFields(type);
+    if(t2.isNew){t2.id=newId();t2.taps=0;delete t2.isNew;S.tags.push(t2);save();render();detail(t2.id)}
+    else{var i=S.tags.map(function(x){return x.id}).indexOf(t2.id);var old=S.tags[i];t2.taps=old.taps;S.tags[i]=t2;save();render();detail(t2.id)}
+    tab="tags";return}
+  if(act==="saveBase"){var v2=$("#baseIn").value.trim();if(v2&&!/\/$/.test(v2)&&!/\.html$/.test(v2))v2+="/";S.base=v2;save();render();return}
+  if(act==="exp"){copy(JSON.stringify({tags:S.tags.map(function(t){var c=Object.assign({},t);delete c._ran;return c}),logs:S.logs,base:S.base}),b);return}
+  if(act==="imp"){try{var d=JSON.parse($("#impIn").value);if(!d.tags)throw 0;S.tags=d.tags;S.logs=d.logs||[];S.base=d.base||S.base;save();render()}catch(err){b.textContent="Couldn't read that"}return}
+});
+window.addEventListener("hashchange",function(){if(tick){clearInterval(tick);tick=null}S.tags.forEach(function(x){delete x._ran});render()});
+render();
+try{if("serviceWorker" in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register("sw.js")}catch(e){}
+})();
+</script>
+</body>
+</html>
