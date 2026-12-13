@@ -222,6 +222,7 @@ function tile(k,color,lg){return '<span class="tile'+(lg?" lg":"")+'" style="bac
 var SPOTS=[
  {k:"car",i:"car",c:"#ff9500",n:"Car dash",ideas:[
   {t:"Start my drive",d:"Run a Shortcut that sets Driving focus and starts maps.",a:{type:"shortcut",name:"Drive Mode"}},
+  {t:"Morning drive",d:"Run your morning routine once you sit down: a Shortcut that opens your dua, then your briefing. Skips weekends and afternoons.",a:{type:"shortcut",name:"Open URLs"}},
   {t:"Morning briefing",d:"Open a page the moment you sit down.",a:{type:"link",url:""}},
   {t:"Log a commute",d:"Record when you left.",a:{type:"log",label:"Left for work"}}]},
  {k:"door",i:"door",c:"#5856d6",n:"Front door",ideas:[
@@ -303,7 +304,7 @@ function viewTags(){
   }else{
     h+='<div class="group first">';
     S.tags.forEach(function(t){
-      h+='<button class="row has-tile" data-act="open" data-id="'+t.id+'">'+tagTile(t)+'<div class="grow"><div class="t1">'+esc(t.name)+'</div><div class="t2 ell">'+esc(actSummary(t.action))+'</div></div><span class="val">'+(t.taps||0)+'</span>'+chev()+'</button>';
+      h+='<button class="row has-tile" data-act="open" data-id="'+t.id+'">'+tagTile(t)+'<div class="grow"><div class="t1">'+esc(t.name)+'</div>'+(t.setup?'':'<div class="t2 ell" style="color:var(--tint)">Needs setup</div>')+'<div class="t2 ell">'+esc(actSummary(t.action))+'</div></div><span class="val">'+(t.taps||0)+'</span>'+chev()+'</button>';
     });
     h+='</div><div class="gf">The number is how many times each tag has been tapped.</div>';
   }
@@ -372,6 +373,10 @@ function finishOnboarding(create){
 function closeSheet(){$("#sheet").innerHTML=""}
 function openSheet(nav,body){$("#sheet").innerHTML='<div class="sheet" data-act="sheetBg"><div><div class="snav">'+nav+'</div><div class="sbody">'+body+'</div></div></div>'}
 var editing=null;
+function chooser(){
+  openSheet('<button class="tbtn" data-act="close">Cancel</button><b>New Tag</b><span style="min-width:56px"></span>',
+  '<div class="gh" style="margin-top:0">Start from</div><div class="group"><button class="row has-tile" data-act="ideasTab">'+tile("bulb","#ff9500")+'<div class="grow"><div class="t1">Browse ideas</div><div class="t2">Pick a spot and a ready-made action.</div></div>'+chev()+'</button><button class="row has-tile" data-act="startType" data-ty="shortcut">'+tile("shortcut","#5856d6")+'<div class="grow"><div class="t1">Run a Shortcut</div><div class="t2">Trigger any Shortcut by name.</div></div>'+chev()+'</button><button class="row has-tile" data-act="startType" data-ty="link">'+tile("link","#007aff")+'<div class="grow"><div class="t1">Something else</div><div class="t2">Link, checklist, timer or log.</div></div>'+chev()+'</button></div>');
+}
 function editor(t){
   editing=t;var a=t.action,names=SPOTS.map(function(s){return s.n});
   var opts=['<option value="">None</option>'].concat(names.map(function(n){return '<option'+(t.spot===n?" selected":"")+'>'+esc(n)+'</option>'}));
@@ -400,12 +405,18 @@ function detail(id){
   var t=S.tags.filter(function(x){return x.id===id})[0];if(!t)return;
   var url=tagUrl(t),b=byteLen(url),sc=selfContained(t);
   var body='<div class="row has-tile" style="padding-left:0;padding-right:0">'+tagTile(t,true)+'<div class="grow"><div class="t1" style="font-size:20px;font-weight:600">'+esc(t.name)+'</div><div class="t2 ell">'+esc(actSummary(t.action))+'</div></div></div>'+
-  '<div class="seg"><button class="'+(detailMode==="write"?"on":"")+'" data-act="mode" data-m="write" data-id="'+t.id+'">Write to tag</button><button class="'+(detailMode==="shortcuts"?"on":"")+'" data-act="mode" data-m="shortcuts" data-id="'+t.id+'">Use Shortcuts</button></div>';
+  '<div class="seg"><button class="'+(detailMode==="write"?"on":"")+'" data-act="mode" data-m="write" data-id="'+t.id+'">Write to tag</button><button class="'+(detailMode==="shortcuts"?"on":"")+'" data-act="mode" data-m="shortcuts" data-id="'+t.id+'">Use Shortcuts</button></div>'+
+  '<div class="group"><button class="row sm" data-act="setup" data-id="'+t.id+'"><span class="grow">'+(t.setup?'Set up on this iPhone':'Mark as set up')+'</span><span class="tick'+(t.setup?' on':'')+'">'+ic("check")+'</span></button></div><div class="gf">'+(t.setup?'Tap to undo.':'Follow the steps below, then tap this so you can see which tags are finished.')+'</div>';
   if(detailMode==="write"){
     var size=b>130?'<span class="danger">'+b+' bytes. Small stickers (NTAG213) hold about 130, so use a shorter address or a larger tag.</span> ':b+' bytes. Fits common tags. ';
     body+='<div class="gh">Link</div><div class="group"><div class="mono">'+esc(url)+'</div></div><div class="gf">'+size+(sc?'This link includes the action, so it works in any browser. Changes made here apply after you rewrite the tag.':'The action is too large to fit on the tag, so the link looks it up in the browser where you created it. On iPhone, manage this tag in Safari rather than the home screen app.')+'</div>'+
     '<div class="pair" style="margin-top:16px"><button class="btn tint" data-act="copyUrl" data-id="'+t.id+'">Copy Link</button><button class="btn tint" data-act="test" data-id="'+t.id+'">Test Tap</button></div>'+
     '<div class="gh">Write with an NFC app</div><div class="group"><ol class="steps"><li>Open an NFC writer app such as NFC Tools.</li><li>Choose Write, Add a record, then URL, and paste the link.</li><li>Tap Write and hold the top of your iPhone to the tag.</li></ol></div><div class="gf">iPhone does not allow websites to write to tags, so this step needs an NFC writer app.</div>';
+  }else if(t.action.type==="shortcut"&&t.action.name){
+    var sn=esc(t.action.name);
+    body+='<div class="gh">Shortcut to run</div><div class="group"><div class="mono">'+sn+'</div></div>'+
+    '<div class="pair" style="margin-top:16px"><button class="btn tint" data-act="copyName" data-id="'+t.id+'">Copy Name</button><button class="btn tint" data-act="runNow" data-id="'+t.id+'">Run Now</button></div>'+
+    '<div class="gh">Set up in Shortcuts</div><div class="group"><ol class="steps"><li>Open Shortcuts, go to Automation, tap New Automation, then NFC.</li><li>Tap Scan, hold your iPhone to the tag, name it, and tap Next.</li><li>Add the action Run Shortcut and choose "'+sn+'".</li><li>Tap Next, choose Run Immediately, then Done.</li></ol></div><div class="gf">The shortcut runs straight from the tag with no web page in between, so these taps are not counted in History. The name must match your shortcut exactly. The automation works on this iPhone only.</div>';
   }else{
     body+='<div class="gh">Link to open</div><div class="group"><div class="mono">'+esc(url)+'</div></div>'+
     '<div class="pair" style="margin-top:16px"><button class="btn tint" data-act="copyUrl" data-id="'+t.id+'">Copy Link</button><button class="btn tint" data-act="test" data-id="'+t.id+'">Test Tap</button></div>'+
@@ -471,8 +482,13 @@ document.addEventListener("click",function(e){
   var act=b.dataset.act,id=b.dataset.id;
   if(act==="sheetBg"){if(e.target===b)closeSheet();return}
   if(act==="close"){closeSheet();return}
-  if(act==="new"){editor({isNew:1,name:"",spot:"",kind:"sticker",action:{type:"link",url:""}});return}
-  if(act==="open"){detailMode="write";detail(id);return}
+  if(act==="new"){chooser();return}
+  if(act==="ideasTab"){closeSheet();tab="ideas";ideaSpot=null;render();return}
+  if(act==="startType"){var ty=b.dataset.ty;editor({isNew:1,name:"",spot:"",kind:"sticker",action:ty==="shortcut"?{type:"shortcut",name:""}:{type:"link",url:""}});return}
+  if(act==="setup"){var st=S.tags.filter(function(x){return x.id===id})[0];if(st){st.setup=!st.setup;save();render();detail(id)}return}
+  if(act==="copyName"){var cn=S.tags.filter(function(x){return x.id===id})[0];copy(cn.action.name,b);return}
+  if(act==="runNow"){var rn=S.tags.filter(function(x){return x.id===id})[0];location.href="shortcuts://run-shortcut?name="+encodeURIComponent(rn.action.name);return}
+  if(act==="open"){var ot=S.tags.filter(function(x){return x.id===id})[0];detailMode=ot&&ot.action.type==="shortcut"?"shortcuts":"write";detail(id);return}
   if(act==="mode"){detailMode=b.dataset.m;detail(id);return}
   if(act==="edit"){var t=S.tags.filter(function(x){return x.id===id})[0];if(t){if(/^#t-/.test(location.hash)){history.replaceState(null,"",location.href.split("#")[0]);tab="tags";render()}editor(JSON.parse(JSON.stringify(t)))}return}
   if(act==="del"){if(b.dataset.sure){S.tags=S.tags.filter(function(x){return x.id!==id});save();closeSheet();render()}else{b.dataset.sure=1;b.innerHTML='<span class="danger" style="font-weight:600">Tap again to delete</span>'}return}
@@ -491,8 +507,8 @@ document.addEventListener("click",function(e){
   if(act==="saveTag"){
     var type=$("#fType").value,t2=editing;
     t2.name=$("#fName").value.trim()||"Untitled";t2.spot=$("#fSpot").value;t2.kind=$("#fKind").value;t2.action=readFields(type);
-    if(t2.isNew){t2.id=newId();t2.taps=0;delete t2.isNew;S.tags.push(t2);lsSet("tapstudio.onboarded","1");save();tab="tags";render();detailMode="write";detail(t2.id)}
-    else{var i=S.tags.map(function(x){return x.id}).indexOf(t2.id);t2.taps=S.tags[i].taps;S.tags[i]=t2;save();tab="tags";render();detail(t2.id)}
+    if(t2.isNew){t2.id=newId();t2.taps=0;delete t2.isNew;S.tags.push(t2);lsSet("tapstudio.onboarded","1");save();tab="tags";render();detailMode=t2.action.type==="shortcut"?"shortcuts":"write";detail(t2.id)}
+    else{var i=S.tags.map(function(x){return x.id}).indexOf(t2.id);t2.taps=S.tags[i].taps;t2.setup=S.tags[i].setup;S.tags[i]=t2;save();tab="tags";render();detail(t2.id)}
     return}
   if(act==="saveBase"){var v2=$("#baseIn").value.trim();if(v2&&!/\/$/.test(v2)&&!/\.html$/.test(v2))v2+="/";S.base=v2;save();render();return}
   if(act==="exp"){copy(JSON.stringify({tags:S.tags.map(function(t){var c=Object.assign({},t);delete c._ran;return c}),logs:S.logs,base:S.base}),b);return}
