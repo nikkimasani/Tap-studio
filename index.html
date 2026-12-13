@@ -411,7 +411,7 @@ function detail(id){
     var size=b>130?'<span class="danger">'+b+' bytes. Small stickers (NTAG213) hold about 130, so use a shorter address or a larger tag.</span> ':b+' bytes. Fits common tags. ';
     body+='<div class="gh">Link</div><div class="group"><div class="mono">'+esc(url)+'</div></div><div class="gf">'+size+(sc?'This link includes the action, so it works in any browser. Changes made here apply after you rewrite the tag.':'The action is too large to fit on the tag, so the link looks it up in the browser where you created it. On iPhone, manage this tag in Safari rather than the home screen app.')+'</div>'+
     '<div class="pair" style="margin-top:16px"><button class="btn tint" data-act="copyUrl" data-id="'+t.id+'">Copy Link</button><button class="btn tint" data-act="test" data-id="'+t.id+'">Test Tap</button></div>'+
-    '<div class="gh">Write with an NFC app</div><div class="group"><ol class="steps"><li>Open an NFC writer app such as NFC Tools.</li><li>Choose Write, Add a record, then URL, and paste the link.</li><li>Tap Write and hold the top of your iPhone to the tag.</li></ol></div><div class="gf">iPhone does not allow websites to write to tags, so this step needs an NFC writer app.</div>';
+    '<button class="btn" style="margin-top:12px" data-act="wiz" data-id="'+t.id+'" data-n="0">Guided Setup: Write to Tag</button><div class="gf" style="margin-top:10px">iPhone does not allow websites to write to tags, so this walks you through using a free NFC writer app.</div>';
   }else if(t.action.type==="shortcut"&&t.action.name){
     var sn=esc(t.action.name);
     body+='<div class="gh">Shortcut to run</div><div class="group"><div class="mono">'+sn+'</div></div>'+
@@ -426,6 +426,20 @@ function detail(id){
   openSheet('<span style="min-width:56px"></span><b>Tag</b><button class="tbtn b" data-act="close">Done</button>',body);
 }
 
+
+var NFCAPP="https://apps.apple.com/app/nfc-tools/id1252962749";
+function wizard(id,n){
+  var t=S.tags.filter(function(x){return x.id===id})[0];if(!t)return;
+  var url=tagUrl(t),title,body,primary,N=4;
+  if(n===0){title="Copy the link";body='<div class="gh">This is what the tag will hold</div><div class="group"><div class="mono">'+esc(url)+'</div></div><button class="btn" style="margin-top:16px" data-act="copyUrl" data-id="'+id+'">Copy Link</button><div class="gf">Tap Copy Link, then continue.</div>'}
+  else if(n===1){title="Open an NFC writer app";body='<div class="group first"><ol class="steps"><li>Tap the button below. If NFC Tools is not installed yet, install it (free), then open it.</li><li>Come back here when it is open, or switch between apps. Your link stays on the clipboard.</li></ol></div><a href="'+NFCAPP+'" style="text-decoration:none"><span class="btn" style="margin-top:16px">Open NFC Tools</span></a><div class="gf">Any NFC writer works. The steps on the next screen match NFC Tools.</div>'}
+  else if(n===2){title="Write the tag";body='<div class="group first"><ol class="steps"><li>In NFC Tools, open the Write tab.</li><li>Tap Add a record, choose URL / URI, and paste the link. Tap OK.</li><li>Tap Write, then hold the top of your iPhone against the tag until it confirms.</li></ol></div><button class="btn tint" style="margin-top:16px" data-act="copyUrl" data-id="'+id+'">Copy Link Again</button>'}
+  else{title="Test it";body='<div class="group first"><ol class="steps"><li>Close NFC Tools and lock your iPhone, or return to the Home Screen.</li><li>Hold the top of your iPhone to the tag.</li><li>Tap the banner that appears. Tap Studio opens and runs the action.</li></ol></div><div class="gf">If nothing happens, make sure NFC Tools is closed, and that the tag address in Settings is this app\'s permanent address.</div><button class="btn tint" style="margin-top:16px" data-act="test" data-id="'+id+'">Simulate a Tap</button>'}
+  var left=n>0?'<button class="tbtn" data-act="wiz" data-id="'+id+'" data-n="'+(n-1)+'">Back</button>':'<button class="tbtn" data-act="open" data-id="'+id+'">Cancel</button>';
+  var right=n<N-1?'<button class="tbtn b" data-act="wiz" data-id="'+id+'" data-n="'+(n+1)+'">Next</button>':'<button class="tbtn b" data-act="close">Done</button>';
+  var dots='<div class="steps-dots" style="margin:0 0 14px">'+[0,1,2,3].map(function(i){return '<i class="'+(i===n?"on":"")+'"></i>'}).join("")+'</div>';
+  openSheet(left+'<b>Step '+(n+1)+' of '+N+'</b>'+right,dots+'<h2 style="font-size:24px;font-weight:700;margin-bottom:14px">'+title+'</h2>'+body);
+}
 var tick=null;
 function fmt(s){var m=Math.floor(s/60),r=s%60;return (m<10?"0":"")+m+":"+(r<10?"0":"")+r}
 function runTag(id){
@@ -489,6 +503,7 @@ document.addEventListener("click",function(e){
   if(act==="copyName"){var cn=S.tags.filter(function(x){return x.id===id})[0];copy(cn.action.name,b);return}
   if(act==="runNow"){var rn=S.tags.filter(function(x){return x.id===id})[0];location.href="shortcuts://run-shortcut?name="+encodeURIComponent(rn.action.name);return}
   if(act==="open"){var ot=S.tags.filter(function(x){return x.id===id})[0];detailMode=ot&&ot.action.type==="shortcut"?"shortcuts":"write";detail(id);return}
+  if(act==="wiz"){wizard(id,+b.dataset.n);return}
   if(act==="mode"){detailMode=b.dataset.m;detail(id);return}
   if(act==="edit"){var t=S.tags.filter(function(x){return x.id===id})[0];if(t){if(/^#t-/.test(location.hash)){history.replaceState(null,"",location.href.split("#")[0]);tab="tags";render()}editor(JSON.parse(JSON.stringify(t)))}return}
   if(act==="del"){if(b.dataset.sure){S.tags=S.tags.filter(function(x){return x.id!==id});save();closeSheet();render()}else{b.dataset.sure=1;b.innerHTML='<span class="danger" style="font-weight:600">Tap again to delete</span>'}return}
