@@ -300,7 +300,7 @@ function chev(){return '<span class="chev">'+ic("chev")+'</span>'}
 function viewTags(){
   var n=S.tags.length,h=top("Tags",n?'<button class="tbtn" data-act="new">Add</button>':"")+'<div class="wrap">';
   if(!n){
-    h+='<div class="empty"><span class="tile">'+ic("tag")+'</span><h2>No Tags</h2><p>Choose what happens when you tap an NFC card or sticker.</p><div style="max-width:280px;margin:0 auto"><button class="btn" data-tab="ideas" style="margin-bottom:10px">Browse Ideas</button><button class="btn tint" data-act="new">Add a Tag</button></div></div>';
+    h+='<div class="empty"><span class="tile">'+ic("tag")+'</span><h2>No Tags</h2><p>Choose what happens when you tap an NFC card or sticker.</p><div style="max-width:280px;margin:0 auto"><button class="btn" data-tab="ideas" style="margin-bottom:10px">Browse Ideas</button><button class="btn tint" data-act="new" style="margin-bottom:10px">Add a Tag</button><button class="btn" style="background:none;color:var(--tint)" data-act="guide">How It Works</button></div></div>';
   }else{
     h+='<div class="group first">';
     S.tags.forEach(function(t){
@@ -340,7 +340,7 @@ function viewMore(){
   '<div class="gf">The first part of every tag link. Set this to the permanent address of this app before you write tags. Currently '+esc(baseUrl())+'</div>'+
   '<div class="gh">Backup</div><div class="group"><button class="row sm" data-act="exp"><span class="link">Copy Backup</span></button><div class="frow full"><textarea id="impIn" placeholder="Paste a backup here to restore it"></textarea></div><button class="row sm" data-act="imp"><span class="link">Restore From Backup</span></button></div>'+
   '<div class="gf">Tags are stored in this browser. A backup lets you move them to another device.</div>'+
-  '<div class="gh">About</div><div class="group"><button class="row sm" data-act="replay"><span class="grow">Show Introduction</span>'+chev()+'</button></div></div>';
+  '<div class="gh">Help</div><div class="group"><button class="row sm" data-act="guide"><span class="grow">How to Use Tap Studio</span>'+chev()+'</button><button class="row sm" data-act="replay"><span class="grow">Show Introduction</span>'+chev()+'</button></div></div>';
 }
 
 function viewOnboarding(){
@@ -427,6 +427,17 @@ function detail(id){
 }
 
 
+
+function guide(){
+  function sec(h,items){return '<div class="gh">'+h+'</div><div class="group"><ol class="steps">'+items.map(function(i){return '<li>'+i+'</li>'}).join("")+'</ol></div>'}
+  openSheet('<span style="min-width:56px"></span><b>How to Use</b><button class="tbtn b" data-act="close">Done</button>',
+  '<div class="group first"><div class="row"><span class="grow" style="font-size:15px;line-height:1.4">Tap Studio keeps track of your NFC cards and stickers and what each one does when you tap it. The four tabs at the bottom are where everything lives.</span></div></div>'+
+  '<div class="gh">The tabs</div><div class="group"><div class="row has-tile">'+tile("tag","#007aff")+'<div class="grow"><div class="t1">Tags</div><div class="t2">Your tags. Tap one to see its link, write it or edit it. Add creates a new one.</div></div></div><div class="row has-tile">'+tile("bulb","#ff9500")+'<div class="grow"><div class="t1">Ideas</div><div class="t2">Pick where a tag will go, such as your car or door, and choose a ready-made action.</div></div></div><div class="row has-tile">'+tile("clock","#8e8e93")+'<div class="grow"><div class="t1">History</div><div class="t2">Every tap that opened Tap Studio, with the time.</div></div></div><div class="row has-tile">'+tile("gear","#636366")+'<div class="grow"><div class="t1">Settings</div><div class="t2">Tag address, backup and restore, this guide.</div></div></div></div>'+
+  sec("Set up your first tag",["Open Ideas, choose a location, and tap an idea. Or go to Tags and tap Add.","Check the name and action, then tap Save.","Tap Guided Setup: Write to Tag and follow the four steps. Write each tag once.","Hold your iPhone to the tag to test it."])+
+  sec("What a tap can do",["<b>Run a Shortcut</b> starts any Shortcut by its exact name. Create the Shortcut in the Shortcuts app first.","<b>Open a link</b> goes to any web address.","<b>Checklist</b> shows items to tick off, like keys and wallet at the door.","<b>Timer</b> starts a countdown.","<b>Log a tap</b> counts and timestamps the tap, handy for the pet bowl or vitamins."])+
+  sec("Two ways to connect a tag",["<b>Write to tag</b> stores the link on the tag itself, so it works on any phone and shows in History. It needs an NFC writer app.","<b>Use Shortcuts</b> writes nothing to the tag. Your iPhone recognizes it and runs an automation. It works on that iPhone only and taps are not counted."])+
+  sec("Good to know",["Before writing tags, set the Tag address in Settings to this app's permanent address.","Use Mark as set up on a tag once it works. Unfinished tags show Needs setup.","Tags live in this browser. Use Copy Backup in Settings to move them to another device.","If a tag does nothing, close NFC Tools and hold the top edge of your iPhone to the tag."]))
+}
 var NFCAPP="https://apps.apple.com/app/nfc-tools/id1252962749";
 function wizard(id,n){
   var t=S.tags.filter(function(x){return x.id===id})[0];if(!t)return;
@@ -503,6 +514,7 @@ document.addEventListener("click",function(e){
   if(act==="copyName"){var cn=S.tags.filter(function(x){return x.id===id})[0];copy(cn.action.name,b);return}
   if(act==="runNow"){var rn=S.tags.filter(function(x){return x.id===id})[0];location.href="shortcuts://run-shortcut?name="+encodeURIComponent(rn.action.name);return}
   if(act==="open"){var ot=S.tags.filter(function(x){return x.id===id})[0];detailMode=ot&&ot.action.type==="shortcut"?"shortcuts":"write";detail(id);return}
+  if(act==="guide"){guide();return}
   if(act==="wiz"){wizard(id,+b.dataset.n);return}
   if(act==="mode"){detailMode=b.dataset.m;detail(id);return}
   if(act==="edit"){var t=S.tags.filter(function(x){return x.id===id})[0];if(t){if(/^#t-/.test(location.hash)){history.replaceState(null,"",location.href.split("#")[0]);tab="tags";render()}editor(JSON.parse(JSON.stringify(t)))}return}
