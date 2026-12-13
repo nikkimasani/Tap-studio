@@ -1,0 +1,17 @@
+name: TapStudio
+options:
+  bundleIdPrefix: com.nikkimasani
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  TapStudio:
+    type: application
+    platform: iOS
+    sources: [TapStudio]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nikkimasani.tapstudio
+        DEVELOPMENT_TEAM: ""   # set your Apple Developer Team ID
+        CODE_SIGN_ENTITLEMENTS: TapStudio/TapStudio.entitlements
+        INFOPLIST_FILE: TapStudio/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
